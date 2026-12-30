@@ -21,13 +21,13 @@ stateDiagram-v2
       s4: aborted
       s5: committed
       [*] --> s2
-      s2 --> s3: RMPrepare
-      s2 --> s4: RMChooseToAbort
-      s2 --> s4: RMRcvAbortMsg [when Manager is done and r2 is not committed]
-      s3 --> s4: RMRcvAbortMsg [when Manager is done and r2 is not committed]
-      s3 --> s5: RMRcvCommitMsg [when Manager is done]
-      s2 --> s5: RMRcvCommitMsg [when Manager is done and r2 is one of committed, prepared]
-      s4 --> s5: RMRcvCommitMsg [when Manager is done and r2 is one of committed, prepared]
+      s2 --> s3: RMPrepare(r1)
+      s2 --> s4: RMChooseToAbort(r1)
+      s2 --> s4: RMRcvAbortMsg(r1) [when Manager is done and r2 is not committed]
+      s3 --> s4: RMRcvAbortMsg(r1) [when Manager is done and r2 is not committed]
+      s3 --> s5: RMRcvCommitMsg(r1) [when Manager is done]
+      s2 --> s5: RMRcvCommitMsg(r1) [when Manager is done and r2 is one of committed, prepared]
+      s4 --> s5: RMRcvCommitMsg(r1) [when Manager is done and r2 is one of committed, prepared]
     }
     --
     state "r2" as r2 {
@@ -36,13 +36,13 @@ stateDiagram-v2
       s8: aborted
       s9: committed
       [*] --> s6
-      s6 --> s7: RMPrepare
-      s6 --> s8: RMChooseToAbort
-      s6 --> s8: RMRcvAbortMsg [when Manager is done and r1 is not committed]
-      s7 --> s8: RMRcvAbortMsg [when Manager is done and r1 is not committed]
-      s6 --> s9: RMRcvCommitMsg [when Manager is done and r1 is one of committed, prepared]
-      s7 --> s9: RMRcvCommitMsg [when Manager is done]
-      s8 --> s9: RMRcvCommitMsg [when Manager is done and r1 is one of committed, prepared]
+      s6 --> s7: RMPrepare(r2)
+      s6 --> s8: RMChooseToAbort(r2)
+      s6 --> s8: RMRcvAbortMsg(r2) [when Manager is done and r1 is not committed]
+      s7 --> s8: RMRcvAbortMsg(r2) [when Manager is done and r1 is not committed]
+      s6 --> s9: RMRcvCommitMsg(r2) [when Manager is done and r1 is one of committed, prepared]
+      s7 --> s9: RMRcvCommitMsg(r2) [when Manager is done]
+      s8 --> s9: RMRcvCommitMsg(r2) [when Manager is done and r1 is one of committed, prepared]
     }
   }
   classDef mayBreak fill:#fff3e6,stroke:#e8730c,stroke-width:2.5px,color:#b85a06

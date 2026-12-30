@@ -6,9 +6,11 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import fc from "fast-check";
+import { findStla } from "../stla.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const skip = !process.env.TLA2TOOLS && "set TLA2TOOLS to the path of tla2tools.jar to run TLC";
+const stla = process.env.STLA ?? (await findStla());
+const skip = false;
 
 const PROTOTYPE_KEYS = ["constructor", "__proto__", "toString", "valueOf", "hasOwnProperty"];
 const NAMES = [
@@ -283,12 +285,10 @@ const plainTlc = (dir: string, c: Case, name: string, lines: string[]) => {
   fs.writeFileSync(path.join(dir, `${name}.cfg`), `${[...c.base, ...lines].join("\n")}\n`);
   fs.mkdirSync(path.join(dir, `tmp-${name}`));
   return run(
-    process.env.JAVA || "java",
+    stla,
     [
       `-Djava.io.tmpdir=${path.join(dir, `tmp-${name}`)}`,
-      "-cp",
-      String(process.env.TLA2TOOLS),
-      "tlc2.TLC",
+      "tlc",
       "-tool",
       "-workers",
       "1",

@@ -1,11 +1,12 @@
 strict digraph DiskGraph {
+node [shape=box,style=rounded]
 nodesep=0.35;
 subgraph cluster_graph {
 color="white";
 702527199751068234 [label="picked = {}",style = filled]
-702527199751068234 -> -8672538613196997005 [label="Pick",color="black",fontcolor="black"];
--8672538613196997005 [label="picked = {w1}"];
-702527199751068234 -> -8672538613196997005 [label="Pick",color="black",fontcolor="black"];
+702527199751068234 -> -8672538613196997005 [label="Pick(w1)",color="black",fontcolor="black"];
+-8672538613196997005 [label="picked = {w1}",tooltip="picked = {w1}"];
+702527199751068234 -> -8672538613196997005 [label="Pick(w2)",color="black",fontcolor="black"];
 {rank = same; 702527199751068234;}
 }
 }

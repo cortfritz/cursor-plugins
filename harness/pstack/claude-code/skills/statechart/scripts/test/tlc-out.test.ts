@@ -8,10 +8,12 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { plainText } from "../backends/plain-text.ts";
 import { readMessages } from "../frontends/messages.ts";
+import { findStla } from "../stla.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const corpus = path.join(here, "corpus");
-const skip = !process.env.TLA2TOOLS && "set TLA2TOOLS to the path of tla2tools.jar to run TLC";
+const stla = process.env.STLA ?? (await findStla());
+const skip = false;
 const read = (file: string) => fs.readFileSync(file, "utf8");
 const maybe = (file: string) => (fs.existsSync(file) ? read(file) : "");
 const plain = (text: string) => [...plainText(readMessages(text))].join("");
@@ -23,7 +25,8 @@ const steady = (text: string) =>
     .replace(/\[pid: \d+\]/g, "[pid: _]")
     .replace(/\d{4}-\d\d-\d\d \d\d:\d\d:\d\d/g, "_")
     .replace(/ \([\d,]+ d?s\/min\)/g, "")
-    .replace(/ in (?:\d+d \d\dh|\d\dh \d\dmin|\d\dmin \d\ds|\d\ds) at /g, " in _ at ");
+    .replace(/ in (?:\d+d \d\dh|\d\dh \d\dmin|\d\dmin \d\ds|\d\ds) at /g, " in _ at ")
+    .replace(/^(?:Parsing file |Semantic processing of module |Linting of module |Trace exploration spec path: ).*\n/gm, "");
 
 test(
   "each corpus spec's TLC output reads as plain TLC prints it at -workers 1",
@@ -50,8 +53,8 @@ test(
             {
               env: {
                 ...process.env,
-                JAVA: path.join(here, "java.ts"),
-                STATECHART_JAVA: process.env.JAVA ?? "java",
+                STLA: path.join(here, "java.ts"),
+                STATECHART_STLA: stla,
                 STATECHART_RECORD: tool,
                 STATECHART_PLAIN: twin,
               },

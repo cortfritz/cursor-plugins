@@ -1,6 +1,6 @@
 import { CHECK_DEADLOCK, type Config } from "../ir.ts";
 
-type ListField = "invariants" | "properties" | "constraints" | "actionConstraints";
+type ListField = "invariants" | "properties" | "constraints" | "actionConstraints" | "postconditions";
 type Section = {
   key: string;
   plural?: string;
@@ -12,15 +12,16 @@ type Section = {
     | "spec"
     | "view"
     | "symmetry"
-    | "type"
-    | "typeConstraint";
+    | "alias"
+    | "postconditions";
   undefinedNoun?: string;
 };
 const isListField = (field: Section["field"]): field is ListField =>
   field === "invariants" ||
   field === "properties" ||
   field === "constraints" ||
-  field === "actionConstraints";
+  field === "actionConstraints" ||
+  field === "postconditions";
 
 const SECTIONS = new Map<string, Section>();
 for (const section of [
@@ -31,8 +32,13 @@ for (const section of [
   { key: "SPECIFICATION", field: "spec", undefinedNoun: "name" },
   { key: "VIEW", field: "view", undefinedNoun: "view function" },
   { key: "SYMMETRY", field: "symmetry", undefinedNoun: "symmetry function" },
-  { key: "TYPE", field: "type" },
-  { key: "TYPE_CONSTRAINT", field: "typeConstraint" },
+  { key: "ALIAS", field: "alias", undefinedNoun: "alias" },
+  {
+    key: "POSTCONDITION",
+    plural: "POSTCONDITIONS",
+    field: "postconditions",
+    undefinedNoun: "postcondition",
+  },
   { key: "INVARIANT", plural: "INVARIANTS", field: "invariants", undefinedNoun: "invariant" },
   { key: "PROPERTY", plural: "PROPERTIES", field: "properties", undefinedNoun: "property" },
   { key: "CONSTRAINT", plural: "CONSTRAINTS", field: "constraints", undefinedNoun: "constraint" },
@@ -59,7 +65,11 @@ const shown = (c: string) => {
 
 type Token = { image: string; line: number };
 
-function tokenizeConfig(text: string, cannot: (line: number, words: string) => Error) {
+function tokenizeConfig(
+  text: string,
+  cannot: (line: number, words: string) => Error,
+  refuse: (line: number, words: string) => Error,
+) {
   if (text.startsWith("\uFEFF"))
     throw cannot(1, "The file starts with a byte order mark. Save it as UTF-8 without one.");
   const tokens: Token[] = [];
@@ -105,12 +115,8 @@ function tokenizeConfig(text: string, cannot: (line: number, words: string) => E
             "A string starts here and does not end on its line. Write \\n for a line break in a string.",
           );
         if (ch === "\0") throw cannot(start, "A string has the character U+0000.");
-        if (ch === "\\" && text[j + 1] !== undefined && !'"\\ntrf'.includes(text[j + 1]))
-          throw cannot(
-            start,
-            `A string has a backslash before ${shown(text[j + 1])}. A string can use only the escapes \\" \\\\ \\n \\t \\r \\f.`,
-          );
-        j += ch === "\\" ? 2 : 1;
+        if (ch === "\\" && text[j + 1] !== undefined) j += 2;
+        else j += 1;
       }
       push(text.slice(i, j + 1));
     } else if (/\w/.test(c)) {
@@ -149,7 +155,7 @@ export function readConfig({ file, text }: { file: string; text: string }): Conf
     new Error(`TLC refuses the config ${file} at line ${line}. ${words}`);
   const cannot = (line: number, words: string) =>
     new Error(`The command cannot read the config ${file} at line ${line}. ${words}`);
-  const { tokens, end } = tokenizeConfig(text, cannot);
+  const { tokens, end } = tokenizeConfig(text, cannot, refuse);
   const eof: Token = { image: "", line: end };
   let at = 0;
   const next = () => tokens[at++] ?? eof;
@@ -178,7 +184,9 @@ export function readConfig({ file, text }: { file: string; text: string }): Conf
       value(t);
       while ((t = next()).image === ",") value(next());
       if (t.image !== "}") throw refuse(t.line, "It was expecting }, but did not find it.");
-    } else if (SECTIONS.has(t.image))
+    } else if (t.image.startsWith('"') && t.image.includes("\\"))
+      throw refuse(t.line, "TLC does not support escape sequences in configuration-file strings.");
+    else if (SECTIONS.has(t.image))
       defer(cannot(t.line, `TLC would read the keyword ${t.image} as a value.`));
     else if (!NAME.test(t.image) && !/^(\d+|".*")$/.test(t.image))
       defer(
@@ -205,6 +213,8 @@ export function readConfig({ file, text }: { file: string; text: string }): Conf
       name(t, "the name after <-");
       return;
     }
+    if (t.image.startsWith('"') && t.image.includes("\\"))
+      throw refuse(t.line, "TLC does not support escape sequences in configuration-file strings.");
     if (t.image === "(") {
       value(next());
       while ((t = next()).image === ",") value(next());
@@ -233,6 +243,7 @@ export function readConfig({ file, text }: { file: string; text: string }): Conf
     properties: [],
     constraints: [],
     actionConstraints: [],
+    postconditions: [],
   };
   for (let t = next(); t !== eof;) {
     const keyword = t;
@@ -245,7 +256,7 @@ export function readConfig({ file, text }: { file: string; text: string }): Conf
     } else if (isListField(field)) {
       for (t = next(); t !== eof && !SECTIONS.has(t.image); t = next()) {
         config[field].push(t.image);
-        defined(t, undefinedNoun);
+        if (field !== "postconditions") defined(t, undefinedNoun);
       }
     } else {
       t = next();

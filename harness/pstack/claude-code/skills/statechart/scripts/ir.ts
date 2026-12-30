@@ -69,6 +69,8 @@ export type Config = {
   spec?: string;
   view?: string;
   symmetry?: string;
+  alias?: string;
+  postconditions?: string[];
   type?: string;
   typeConstraint?: string;
 };

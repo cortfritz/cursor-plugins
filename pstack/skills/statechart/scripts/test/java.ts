@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { plainText } from "../backends/plain-text.ts";
 import { readMessages } from "../frontends/messages.ts";
+import { findStla } from "../stla.ts";
 
 const args = process.argv.slice(2);
 const config = args.includes("-config") ? args[args.indexOf("-config") + 1] : undefined;
@@ -18,9 +19,12 @@ const {
 if (log && config) fs.appendFileSync(log, `## ${name}\n${fs.readFileSync(config, "utf8")}\n`);
 
 const TAG = /"chart-[0-9a-f]{32}"/g;
+const isTlc = (argv: string[]) => argv.includes("tlc") || argv.includes("tlc2.TLC");
 
-const java = (folder: string, args: string[]) => {
-  const r = spawnSync(process.env.STATECHART_JAVA ?? "java", args, {
+const checker = async () => process.env.STATECHART_STLA ?? (await findStla());
+
+const stla = async (folder: string, args: string[]) => {
+  const r = spawnSync(await checker(), args, {
     encoding: "utf8",
     maxBuffer: 1 << 30,
   });
@@ -31,12 +35,13 @@ const java = (folder: string, args: string[]) => {
 
 if (record) {
   let tool = plain ? args.map((a, i) => (args[i - 1] === "-workers" ? "1" : a)) : args;
-  const wantsPlainText = tool.includes("tlc2.TLC") && !tool.includes("-tool");
-  if (wantsPlainText) tool = tool.flatMap((a) => (a === "tlc2.TLC" ? [a, "-tool"] : [a]));
-  const r = java(record, tool);
+  const wantsPlainText = isTlc(tool) && !tool.includes("-tool");
+  if (wantsPlainText)
+    tool = tool.flatMap((a) => (a === "tlc" || a === "tlc2.TLC" ? [a, "-tool"] : [a]));
+  const r = await stla(record, tool);
   if (dump && fs.existsSync(dump)) fs.copyFileSync(dump, path.join(record, "graph.dot"));
   if (plain && tool.includes("-tool"))
-    java(
+    await stla(
       plain,
       tool
         .filter((a) => a !== "-tool")

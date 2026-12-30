@@ -20,7 +20,7 @@ Work in a scratch folder outside the repo, write a TLA+ spec and its config, and
 <skill dir>/scripts/statechart SPEC.tla [--config FILE] [--view FILE] [--out DIR]
 ```
 
-The first TLA+ run installs TLC and Java with mise and needs network access. `--tactics` applies only to `.lean` files and exits 2 on `.tla` inputs.
+The first TLA+ run installs sTLA+ 1.33.0 (`stla`, a native TLC replacement with no Java) and needs network access. Set `STLA` to an `stla` binary to skip the download. sTLA+ follows TLC 2026.12.16: `TYPE` and `TYPE_CONSTRAINT` are names, not config keywords. `--tactics` applies only to `.lean` files and exits 2 on `.tla` inputs.
 
 ### Lean 4 proofs
 
@@ -84,7 +84,7 @@ Aim for 20 arrows or fewer. First coarsen `state()` labels. Merge values that be
 - With `VIEW` or `SYMMETRY`, TLC collapses equivalent states into one representative. An arrow can point to that representative instead of the state the step reached, and `report.md` notes when it does.
 - TLC checks rules on states past a `CONSTRAINT` or `ACTION_CONSTRAINT`, but does not explore them or check them for deadlock. The chart draws a past-bound state only when a shortest bug path ends there, and `report.md` gives that path. TLC also checks rules after steps excluded by `ACTION_CONSTRAINT`, even when another path reaches the next state. The chart draws an excluded step only when a shortest bug path ends with it.
 - The command runs TLC with one worker on the config as written. When a rule breaks, it drops that rule and reruns TLC until no rule breaks. Reruns after the first break stop at 100,000 distinct states. If a rerun hits that cap or stops on an error, `report.md` lists skipped rules under "Rules not checked" and the chart leaves them unmarked. Those rules may hold or break. Remove broken rules from the config or shrink the model to check them. Because the cap module changes TLC's variable order, a `PROPERTY` rerun can return a different counterexample.
-- `tlc.out` holds TLC's output on the config as written. When the chart omits a broken rule's bug path, `tlc-RULE.out` holds the output of the run that found it. When Java runs with `-XX:+UseParallelGC` and TLC repeats its first warning, `tlc.out` records that warning once because TLC omits the duplicate from `-tool` output.
+- `tlc.out` holds the checker's output on the config as written. When the chart omits a broken rule's bug path, `tlc-RULE.out` holds the output of the run that found it. The command runs sTLA+ (`stla tlc`) with the same `-tool` messages, config files, `VIEW`, `SYMMETRY`, `CONSTRAINT`, `-dump`, and counterexample traces as TLC. sTLA+ can run out of memory on a very large set such as `1..2000000000`; shrink the set or raise `-Xmx` with a custom `STLA` wrapper if a model needs that.
 
 ## Lean 4 workflow
 

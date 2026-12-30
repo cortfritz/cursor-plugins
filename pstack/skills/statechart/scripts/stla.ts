@@ -1,0 +1,92 @@
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+export const STLA_VERSION = "1.33.0";
+
+const RELEASE = `https://github.com/vjeux/stlaplus/releases/download/v${STLA_VERSION}`;
+
+const ASSETS: {
+  [key: string]: { file: string; sha256: string; binary: string };
+} = {
+  "linux-x64": {
+    file: "stla-linux-x86_64.tar.gz",
+    sha256: "b2132c089a0bfdd11b094725748b24cc007acf0b38edcf954f0351f5dc68cae3",
+    binary: "stla/stla",
+  },
+  "linux-arm64": {
+    file: "stla-linux-arm64.tar.gz",
+    sha256: "3fe78b4a10cb1b45292f12ff67f65c08e9d262cee358394cb1faab1c3d46c190",
+    binary: "stla/stla",
+  },
+  "darwin-arm64": {
+    file: "stla-macos-arm64.tar.gz",
+    sha256: "d691a2bb7afa8102aaa2cb79aabc41aa8bf362f94932f448f9da0948f165e22d",
+    binary: "stla/stla",
+  },
+  "darwin-x64": {
+    file: "stla-macos-x86_64.tar.gz",
+    sha256: "d551da76bdc3bcb07177fbdf2dd0882a7144e004176acacce9c18f64bde18e79",
+    binary: "stla/stla",
+  },
+  "win32-x64": {
+    file: "stla-windows-x86_64.zip",
+    sha256: "eb58b78f5fea6ae78a87ca1e17e0ac9d8479dbc4519d00e15e19bf58494c9a70",
+    binary: "stla/stla.exe",
+  },
+};
+
+const cacheRoot = () =>
+  path.join(os.homedir() || os.tmpdir(), ".cache", "pstack-stla", STLA_VERSION);
+
+const assetOf = () => {
+  const asset = ASSETS[`${process.platform}-${process.arch}`];
+  if (!asset)
+    throw new Error(
+      `sTLA+ has no build for ${process.platform} ${process.arch}. Set STLA to an stla binary.`,
+    );
+  return asset;
+};
+
+async function download(url: string, dest: string) {
+  const response = await fetch(url);
+  if (!response.ok) throw new Error(`Cannot download ${url}: HTTP ${response.status}`);
+  fs.writeFileSync(dest, Buffer.from(await response.arrayBuffer()));
+}
+
+function extract(archive: string, dest: string) {
+  const r = spawnSync("tar", ["-xf", archive, "-C", dest], { encoding: "utf8" });
+  if (r.status !== 0)
+    throw new Error(`Cannot extract ${archive}: ${r.stderr.trim() || r.error?.message || r.status}`);
+}
+
+export async function findStla(): Promise<string> {
+  if (process.env.STLA) return process.env.STLA;
+  const asset = assetOf();
+  const root = cacheRoot();
+  const binary = path.join(root, asset.binary);
+  if (fs.existsSync(binary)) return binary;
+  fs.mkdirSync(root, { recursive: true });
+  const archive = path.join(root, asset.file);
+  try {
+    await download(`${RELEASE}/${asset.file}`, archive);
+    const digest = createHash("sha256").update(fs.readFileSync(archive)).digest("hex");
+    if (digest !== asset.sha256)
+      throw new Error(
+        `sTLA+ ${STLA_VERSION} checksum mismatch for ${asset.file}: got ${digest}, expected ${asset.sha256}`,
+      );
+    extract(archive, root);
+    if (process.platform !== "win32") fs.chmodSync(binary, 0o755);
+    if (!fs.existsSync(binary)) throw new Error(`sTLA+ extract did not produce ${binary}`);
+    return binary;
+  } catch (error) {
+    fs.rmSync(archive, { force: true });
+    throw error instanceof Error
+      ? error
+      : new Error(`Cannot install sTLA+ ${STLA_VERSION}: ${String(error)}`);
+  } finally {
+    fs.rmSync(archive, { force: true });
+  }
+}

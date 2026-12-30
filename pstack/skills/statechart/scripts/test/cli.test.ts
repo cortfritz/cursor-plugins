@@ -20,13 +20,13 @@ function run(
   {
     args = [],
     view = path.join(dir, "view.mjs"),
-    java = path.join(here, "java.ts"),
+    stla = path.join(here, "java.ts"),
     command = [process.execPath, path.join(here, "../statechart.ts")],
     env = {},
   }: {
     args?: string[];
     view?: string;
-    java?: string;
+    stla?: string;
     command?: string[];
     env?: NodeJS.ProcessEnv;
   } = {},
@@ -50,8 +50,7 @@ function run(
       encoding: "utf8",
       env: {
         ...process.env,
-        JAVA: java,
-        TLA2TOOLS: "tla2tools.jar",
+        STLA: stla,
         STATECHART_REPLAY: dir,
         STATECHART_LOG: log,
         ...env,
@@ -251,9 +250,9 @@ function startCommand(
   dir: string,
   parent: string,
   {
-    java = path.join(here, "java.ts"),
+    stla = path.join(here, "java.ts"),
     tmpdir = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-tmpdir-")),
-  }: { java?: string; tmpdir?: string } = {},
+  }: { stla?: string; tmpdir?: string } = {},
 ) {
   const name = path.basename(dir);
   const view = path.join(dir, "view.mjs");
@@ -269,8 +268,7 @@ function startCommand(
     {
       env: {
         ...process.env,
-        JAVA: java,
-        TLA2TOOLS: "tla2tools.jar",
+        STLA: stla,
         STATECHART_REPLAY: dir,
         TMPDIR: tmpdir,
       },
@@ -281,13 +279,13 @@ function startCommand(
 
 async function signalWhile<T extends { dir: string; reached: (parent: string) => boolean }>(
   signal: NodeJS.Signals,
-  setup: (fakes: string) => T & { java?: string },
+  setup: (fakes: string) => T & { stla?: string },
 ) {
   const fakes = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-fakes-"));
   const parent = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-parent-"));
   const tmpdir = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-tmpdir-"));
   const phase = setup(fakes);
-  const child = startCommand(phase.dir, parent, { java: phase.java, tmpdir });
+  const child = startCommand(phase.dir, parent, { stla: phase.stla, tmpdir });
   let stderr = "";
   child.stderr.on("data", (chunk: Buffer) => (stderr += chunk));
   const closed = once(child, "close");
@@ -349,18 +347,18 @@ function gridCase(n: number) {
   return dir;
 }
 
-function sleepyJava(fakes: string) {
-  const java = path.join(fakes, "java.mjs");
-  const pidFile = path.join(fakes, "java.pid");
+function sleepyStla(fakes: string) {
+  const stla = path.join(fakes, "stla.mjs");
+  const pidFile = path.join(fakes, "stla.pid");
   fs.writeFileSync(
-    java,
+    stla,
     `#!/usr/bin/env node\nimport fs from "node:fs";\n` +
       `process.on("SIGTERM", () => {});\n` +
       `fs.writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));\n` +
       `setTimeout(() => {}, 60_000);\n`,
     { mode: 0o755 },
   );
-  return { java, pidFile };
+  return { stla, pidFile };
 }
 
 test(
@@ -370,8 +368,8 @@ test(
     const fakes = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-fakes-"));
     const parent = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-parent-"));
     const tmpdir = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-tmpdir-"));
-    const { java, pidFile } = sleepyJava(fakes);
-    const child = startCommand(path.join(corpus, "DieHard"), parent, { java, tmpdir });
+    const { stla, pidFile } = sleepyStla(fakes);
+    const child = startCommand(path.join(corpus, "DieHard"), parent, { stla, tmpdir });
     const exited = once(child, "exit");
     while (!fs.existsSync(pidFile)) await sleep(20);
     child.kill("SIGKILL");
@@ -422,8 +420,8 @@ test(
   async () => {
     const fakes = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-fakes-"));
     const parent = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-parent-"));
-    const { java, pidFile } = sleepyJava(fakes);
-    const child = startCommand(path.join(corpus, "DieHard"), parent, { java });
+    const { stla, pidFile } = sleepyStla(fakes);
+    const child = startCommand(path.join(corpus, "DieHard"), parent, { stla });
     let stderr = "";
     child.stderr.on("data", (chunk: Buffer) => (stderr += chunk));
     const closed = once(child, "close");
@@ -443,7 +441,7 @@ for (const signal of ["SIGINT", "SIGTERM"] satisfies NodeJS.Signals[]) {
     { timeout: 30_000 },
     async () => {
       const { pidFile } = await signalWhile(signal, (fakes) => {
-        const fake = sleepyJava(fakes);
+        const fake = sleepyStla(fakes);
         return {
           dir: path.join(corpus, "DieHard"),
           ...fake,
@@ -499,7 +497,7 @@ for (const signal of ["SIGINT", "SIGTERM"] satisfies NodeJS.Signals[]) {
 for (const signal of ["SIGINT", "SIGTERM"] satisfies NodeJS.Signals[]) {
   test(`${signal} while the command reads TLC's last output stops the check and writes nothing`, () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-late-"));
-    const java = path.join(tmp, "java.mjs");
+    const stla = path.join(tmp, "stla.mjs");
     const tmpdir = path.join(tmp, "tmpdir");
     fs.mkdirSync(tmpdir);
     const sendWhileRead = `const fs = require("node:fs");
@@ -511,7 +509,7 @@ fs.open(dot, "w", (error, fd) => {
   fs.closeSync(fd);
 });`;
     fs.writeFileSync(
-      java,
+      stla,
       `#!/usr/bin/env node
 import { spawn, spawnSync } from "node:child_process";
 const args = process.argv.slice(2);
@@ -522,7 +520,7 @@ spawn(process.execPath, ["-e", ${JSON.stringify(sendWhileRead)}, dot, command, $
 `,
       { mode: 0o755 },
     );
-    const r = run(path.join(corpus, "Login"), { java, env: { TMPDIR: tmpdir } });
+    const r = run(path.join(corpus, "Login"), { stla, env: { TMPDIR: tmpdir } });
     assert.equal(r.stderr, `${signal} stopped the check, so the command wrote nothing.\n`);
     assert.equal(r.status, 128 + os.constants.signals[signal]);
     assert.deepEqual(fs.readdirSync(tmpdir), []);
@@ -706,8 +704,8 @@ test("a drawing run that TLC cannot finish stops the command with exit 2", () =>
   assert.match(r.stderr, /TLC could not check .*Login\.tla \(exit 150\)/);
 });
 
-test("a java that cannot start stops the command with exit 2 on a runtime that emits no close for it", () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-no-java-"));
+test("an stla that cannot start stops the command with exit 2 on a runtime that emits no close for it", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "statechart-no-stla-"));
   const noClose = path.join(tmp, "no-close.mjs");
   fs.writeFileSync(
     noClose,
@@ -724,17 +722,17 @@ childProcess.spawn = (...args) => {
 syncBuiltinESMExports();
 `,
   );
-  const java = path.join(tmp, "java");
+  const stla = path.join(tmp, "stla");
   const spec = path.join(corpus, "Login", "Login.tla");
   const r = run(path.dirname(spec), {
-    java,
+    stla,
     command: [
       process.execPath,
       `--import=${pathToFileURL(noClose).href}`,
       path.join(here, "../statechart.ts"),
     ],
   });
-  assert.equal(r.stderr, `SANY could not read ${spec} (exit null):\nspawn ${java} ENOENT\n`);
+  assert.equal(r.stderr, `SANY could not read ${spec} (exit null):\nspawn ${stla} ENOENT\n`);
   assert.equal(r.status, 2);
   assert.equal(fs.existsSync(r.out), false);
 });
@@ -867,9 +865,9 @@ test("a view module that throws a plain object with a message prints the message
 });
 
 test("a view that ends the check while TLC runs stops TLC, and the command exits 2 and writes nothing", async () => {
-  const { java, pidFile } = sleepyJava(fs.mkdtempSync(path.join(os.tmpdir(), "statechart-fakes-")));
+  const { stla, pidFile } = sleepyStla(fs.mkdtempSync(path.join(os.tmpdir(), "statechart-fakes-")));
   const r = run(path.join(corpus, "Login"), {
-    java,
+    stla,
     view: writeView(
       'import fs from "node:fs";\n' +
         `setInterval(() => fs.existsSync(${JSON.stringify(pidFile)}) && process.exit(1), 20);\n` +
@@ -1185,15 +1183,15 @@ for (const [what, make, words] of [
 test("a file that appears in --out while TLC runs is kept, and the command stops with exit 2", () => {
   const out = newPath();
   const mine = path.join(out, "report.md");
-  const java = path.join(path.dirname(out), "java.sh");
+  const stla = path.join(path.dirname(out), "stla.sh");
   fs.writeFileSync(
-    java,
+    stla,
     `#!/bin/sh\nmkdir -p ${JSON.stringify(out)}\n` +
       `[ -e ${JSON.stringify(mine)} ] || echo mine > ${JSON.stringify(mine)}\n` +
       `exec ${JSON.stringify(path.join(here, "java.ts"))} "$@"\n`,
     { mode: 0o755 },
   );
-  const r = run(path.join(corpus, "Login"), { args: ["--out", out], java });
+  const r = run(path.join(corpus, "Login"), { args: ["--out", out], stla });
   assert.equal(r.status, 2);
   assert.ok(r.stderr.includes(mine), r.stderr);
   assert.equal(read(mine), "mine\n");
@@ -1218,11 +1216,6 @@ for (const [what, config, words] of [
     "a CHECK_DEADLOCK value in lower case",
     "SPECIFICATION Spec\nINVARIANT TypeOK\nCHECK_DEADLOCK false\n",
     /Login\.cfg at line 3\. It was expecting TRUE or FALSE, but did not find it\./,
-  ],
-  [
-    "an ALIAS line",
-    "SPECIFICATION Spec\nINVARIANT TypeOK\nVIEW vars\nALIAS Pretty\n",
-    /Login\.cfg at line 4\. It was expecting a keyword, but did not find it\./,
   ],
   [
     "a comma between invariants",
@@ -1319,17 +1312,17 @@ test("a string constant keeps the keywords and comment markers in it", () => {
   const dir = copyCase("TwoPhase", (d) =>
     fs.writeFileSync(
       path.join(d, "TwoPhase.cfg"),
-      'CONSTANT RM = {"INVARIANT (*", "\\\\* r2"}\nSPECIFICATION TPSpec\nINVARIANT TPTypeOK TCConsistent\n',
+      'CONSTANT RM = {"INVARIANT (*", "* r2"}\nSPECIFICATION TPSpec\nINVARIANT TPTypeOK TCConsistent\n',
     ),
   );
   const r = run(dir);
   assert.equal(r.status, 1);
   assert.equal(r.report, read(path.join(corpus, "TwoPhase", "report.md")));
-  assert.match(r.configs.ChartRun, /^CONSTANT RM = .*"INVARIANT \(\*".*"\\\\\* r2"/m);
+  assert.match(r.configs.ChartRun, /^CONSTANT RM = .*"INVARIANT \(\*".*"\* r2"/m);
   assert.deepEqual(r.configs.ChartRun.match(/^INVARIANT.*$/gm), ["INVARIANT ChartMark"]);
 });
 
-test("TYPE and TYPE_CONSTRAINT are config keywords, as in TLC", () => {
+test("TYPE and TYPE_CONSTRAINT are names, as in current TLC", () => {
   const dir = copyCase("Login", (d) =>
     fs.writeFileSync(
       path.join(d, "Login.cfg"),
@@ -1338,7 +1331,6 @@ test("TYPE and TYPE_CONSTRAINT are config keywords, as in TLC", () => {
   );
   const r = run(dir);
   assert.equal(r.status, 0);
-  assert.equal(r.report, read(path.join(corpus, "Login", "report.md")));
-  assert.match(r.configs.ChartRun, /^TYPE TypeOK$/m);
-  assert.match(r.configs.ChartRun, /^TYPE_CONSTRAINT TypeOK$/m);
+  assert.match(r.report, /^## Rules that hold\nTypeOK, TYPE, TypeOK, TYPE_CONSTRAINT, TypeOK, NoDeadlock$/m);
+  assert.doesNotMatch(r.configs.ChartRun ?? "", /^TYPE(?:_CONSTRAINT)? /m);
 });

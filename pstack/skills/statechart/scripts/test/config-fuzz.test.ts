@@ -8,16 +8,18 @@ import { fileURLToPath } from "node:url";
 import { configText } from "../backends/cfg.ts";
 import { readConfig } from "../frontends/config.ts";
 import { type Checks, readChecks } from "../frontends/spec.ts";
+import { findStla } from "../stla.ts";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const skip = !process.env.TLA2TOOLS && "set TLA2TOOLS to the path of tla2tools.jar to run TLC";
+const stla = process.env.STLA ?? (await findStla());
+const skip = false;
 const SEED = 1;
 const CONFIGS = 4000;
 const KEYWORDS =
-  "CONSTANT CONSTANTS CONSTRAINT CONSTRAINTS ACTION_CONSTRAINT ACTION_CONSTRAINTS INVARIANT INVARIANTS PROPERTY PROPERTIES INIT NEXT SPECIFICATION VIEW SYMMETRY TYPE TYPE_CONSTRAINT CHECK_DEADLOCK".split(
+  "CONSTANT CONSTANTS CONSTRAINT CONSTRAINTS ACTION_CONSTRAINT ACTION_CONSTRAINTS INVARIANT INVARIANTS PROPERTY PROPERTIES INIT NEXT SPECIFICATION VIEW SYMMETRY ALIAS POSTCONDITION POSTCONDITIONS CHECK_DEADLOCK".split(
     " ",
   );
-const ONE_NAME = ["INIT", "NEXT", "SPECIFICATION", "VIEW", "SYMMETRY", "TYPE", "TYPE_CONSTRAINT"];
+const ONE_NAME = ["INIT", "NEXT", "SPECIFICATION", "VIEW", "SYMMETRY", "ALIAS"];
 const NAMES = [
   "Init",
   "Next",
@@ -155,12 +157,12 @@ function generate(random: () => number) {
   return { text: `${text}\n`, mutated: mutations > 0 };
 }
 
-function readInTlc(files: string[], jar: string) {
-  const r = spawnSync(
-    process.env.JAVA || "java",
-    ["-cp", jar, path.join(here, "ConfigOracle.java")],
-    { input: `${files.join("\n")}\n`, encoding: "utf8", maxBuffer: 1 << 30 },
-  );
+function readInTlc(files: string[]) {
+  const r = spawnSync(stla, ["-cp", here, "ConfigOracle"], {
+    input: `${files.join("\n")}\n`,
+    encoding: "utf8",
+    maxBuffer: 1 << 30,
+  });
   assert.equal(r.status, 0, r.error?.message ?? r.stderr);
   const lines = r.stdout.split("\n");
   const readings = new Map<string, Reading>();
@@ -227,7 +229,7 @@ test(
       }
       cases.push({ i, text, mutated, skill, file, written });
     }
-    const tlc = readInTlc(files, String(process.env.TLA2TOOLS));
+    const tlc = readInTlc(files);
     for (const { i, text, mutated, skill, file, written } of cases) {
       const want = tlc.get(file);
       assert.ok(want, `TLC printed nothing for config ${i}`);
