@@ -165,11 +165,11 @@ case order.status do
 end
 ```
 
-On Elixir 1.20+, `mix compile` warns about a clause that can never match, and `mix compile --warnings-as-errors` fails the build on it.
+On Elixir 1.20+, `mix compile` warns when it can prove a clause can never match, and `mix compile --warnings-as-errors` fails the build on that warning. It doesn't warn when a `case` or function omits a variant declared only in a `@type`, so add tests that cover every variant.
 
 ## Parse at the boundary
 
-Ecto changesets are the parse layer for form and API input. `cast/4` drops keys you didn't list and checks types, so string-keyed params stop there.
+Ecto changesets are the parse layer for form and API input. `cast/4` ignores keys you didn't list when building the changeset's `changes`, and it checks types. The original params remain in `changeset.params`; don't read them as trusted data. Add `validate_required/3` for required fields, then save the changeset or apply its changes to get the parsed value.
 
 ```elixir
 defmodule MyApp.Accounts.User do
@@ -199,7 +199,7 @@ end
 
 Use `cast/4` for external data. Use `change/2` or `put_change/3` for internal, trusted data such as timestamps and computed fields.
 
-For input that isn't persisted, `Ecto.Changeset.cast({%{}, types}, params, Map.keys(types))` validates it without a schema. For config and CLI args, parse into a struct or keyword list once at startup or at the task entry point.
+For input that isn't persisted, `Ecto.Changeset.cast({%{}, types}, params, Map.keys(types))` converts and checks types without a schema. Add `validate_required/3` and any other validations, then check `valid?` and call `Ecto.Changeset.apply_action/2`. For config and CLI args, parse into a struct or keyword list once at startup or at the task entry point.
 
 Don't re-validate deep in call chains. See the **boundary-discipline** principle skill.
 
@@ -265,7 +265,7 @@ def add(a, b), do: GenServer.call(__MODULE__, {:add, a, b})
 def add(a, b), do: a + b
 ```
 
-Start long-lived processes from a supervision tree, not with a bare `GenServer.start_link/3` in application code. Extract the small value before sending or spawning, because the whole term is copied:
+Start long-lived processes from a supervision tree, not with a bare `GenServer.start_link/3` in application code. Extract the small value before sending or spawning, because closures capture the variables they reference and usually copy those terms:
 
 ```elixir
 ip = conn.remote_ip
@@ -296,7 +296,7 @@ def handle_event("save", %{"post" => params}, socket) do
 end
 ```
 
-`mount/3` runs once for the static render and again when the socket connects:
+On an initial page load, `mount/3` runs once for the static render and again when the socket connects:
 
 ```elixir
 def mount(%{"id" => id}, _session, socket) do

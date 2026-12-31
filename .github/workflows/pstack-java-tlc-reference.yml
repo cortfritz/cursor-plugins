@@ -1,0 +1,30 @@
+name: pstack Java TLC reference
+
+# Optional check. It does not run on pull requests, so it cannot fail the main CI.
+on:
+  workflow_dispatch:
+
+jobs:
+  reference:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Download pinned tla2tools.jar (TLC 1.8.0)
+        run: |
+          curl -fsSL -o tla2tools.jar https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar
+          echo "649f217632db06cd5ae2f6e4fc82a0ea0872e6471f7b6b59fe19a3e02db5abdf  tla2tools.jar" | sha256sum -c -
+
+      - name: Compare sTLA+ with Java TLC
+        env:
+          PSTACK_TLC_JAR: ${{ github.workspace }}/tla2tools.jar
+        run: node --disable-warning=ExperimentalWarning --test pstack/skills/statechart/scripts/test/java-tlc-reference.test.ts
