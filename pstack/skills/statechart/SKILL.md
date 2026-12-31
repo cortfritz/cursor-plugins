@@ -20,7 +20,7 @@ Work in a scratch folder outside the repo, write a TLA+ spec and its config, and
 <skill dir>/scripts/statechart SPEC.tla [--config FILE] [--view FILE] [--out DIR]
 ```
 
-The first TLA+ run installs sTLA+ 1.33.0 (`stla`, a native TLC replacement with no Java) and needs network access. Set `STLA` to an `stla` binary to skip the download. sTLA+ follows TLC 2026.12.16: `TYPE` and `TYPE_CONSTRAINT` are names, not config keywords. `--tactics` applies only to `.lean` files and exits 2 on `.tla` inputs.
+The first TLA+ run installs sTLA+ 1.33.0 (`stla`, a native TLC replacement with no Java) and needs network access. Set `STLA` to an `stla` binary to skip the download. sTLA+ follows TLC 2026.12.16: `TYPE` and `TYPE_CONSTRAINT` are names, not config keywords. A config written for older TLC (such as 1.7.4) that uses `TYPE Name` or `TYPE_CONSTRAINT Name` as a section header fails with "expecting a keyword". Older TLC parsed those lines but never checked `Name`, so delete them, or replace each with `INVARIANT Name` if you want `Name` checked. `--tactics` applies only to `.lean` files and exits 2 on `.tla` inputs.
 
 ### Lean 4 proofs
 
